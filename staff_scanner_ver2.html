@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Staff Scanner Pro</title>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+<script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+
+<style>
+  :root { --primary: #4F46E5; --bg-grad: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%); }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg-grad); color: white; margin: 0; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+  
+  .header { width: 100%; padding: 20px; background: rgba(0,0,0,0.3); text-align: center; border-bottom: 1px solid rgba(255,255,255,0.1); margin-bottom: 20px; }
+  .header h2 { margin: 0; font-size: 20px; }
+
+  /* SCANNER BOX */
+  #reader { 
+    width: 300px; height: 300px; background: #000; border-radius: 20px; 
+    border: 4px solid rgba(255,255,255,0.3); overflow: hidden; position: relative; 
+  }
+  video { object-fit: cover; width: 100%; height: 100%; }
+
+  /* LOG CARD */
+  .log-card { margin-top: 20px; width: 85%; max-width: 320px; padding: 20px; background: rgba(255,255,255,0.1); border-radius: 16px; text-align: center; border: 1px solid rgba(255,255,255,0.1); }
+  .status-success { background: white; color: #064E3B; transform: scale(1.05); }
+
+  /* BUTTONS */
+  .btn-group { display: flex; gap: 10px; margin-top: 20px; }
+  .btn { padding: 12px 20px; border-radius: 30px; border: none; font-weight: bold; cursor: pointer; }
+  .btn-switch { background: #F59E0B; color: black; }
+  .btn-reset { background: rgba(255,255,255,0.2); color: white; }
+</style>
+</head>
+<body>
+
+<div class="header"><h2>CLINIC SCANNER</h2></div>
+
+<div id="reader"></div>
+
+<div class="btn-group">
+    <button class="btn btn-switch" onclick="switchCamera()">🔄 Switch Camera</button>
+    <button class="btn btn-reset" onclick="location.reload()">Reset</button>
+</div>
+
+<div id="status-card" class="log-card">
+  <div style="font-size:24px; margin-bottom:10px;" id="status-icon">📷</div>
+  <div style="font-weight:bold; font-size:18px;" id="status-title">Ready</div>
+  <div style="font-size:13px; opacity:0.8;" id="status-desc">Scanning...</div>
+</div>
+
+<script>
+  // FIREBASE CONFIG
+  const firebaseConfig = {
+    apiKey: "AIzaSyDHcm9aXpvG7MfT3ZxIvjv7OvS2YzJS2Q0",
+    authDomain: "projek-saring.firebaseapp.com",
+    databaseURL: "https://projek-saring-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "projek-saring",
+    storageBucket: "projek-saring.firebasestorage.app",
+    messagingSenderId: "103693415352",
+    appId: "1:103693415352:web:ea6a756f9e10668bb3154d",
+    measurementId: "G-566BNHEZNR"
+  };
+  if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+  const database = firebase.database();
+
+  // CAMERA LOGIC
+  let html5QrCode;
+  let cameras = [];
+  let currentCameraIndex = 0;
+  let isScanning = true;
+
+  // Initialize
+  Html5Qrcode.getCameras().then(devices => {
+    if (devices && devices.length) {
+        cameras = devices;
+        
+        // Try to find "back" camera first
+        let backCam = cameras.findIndex(c => c.label.toLowerCase().includes('back'));
+        if(backCam !== -1) currentCameraIndex = backCam;
+        else currentCameraIndex = cameras.length - 1; // Default to last camera (usually back on Android)
+
+        startScanning(cameras[currentCameraIndex].id);
+    } else {
+        alert("No cameras found.");
+    }
+  }).catch(err => {
+     alert("Camera Error: " + err);
+  });
+
+  function startScanning(cameraId) {
+      html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start(
+        cameraId, 
+        { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 },
+        onScanSuccess,
+        (errorMessage) => { /* ignore errors */ }
+      ).catch(err => {
+        // If fail, try the other camera
+        console.log("Start failed, trying next cam");
+      });
+  }
+
+  function switchCamera() {
+      if(cameras.length < 2) { alert("Only 1 camera found!"); return; }
+      
+      html5QrCode.stop().then(() => {
+          currentCameraIndex = (currentCameraIndex + 1) % cameras.length;
+          startScanning(cameras[currentCameraIndex].id);
+      }).catch(err => console.log(err));
+  }
+
+  // ON SUCCESS
+  function onScanSuccess(decodedText) {
+    if (!isScanning) return;
+
+    if (decodedText.includes("KB-SARING")) {
+        isScanning = false;
+        let parts = decodedText.split('|');
+        let name = parts[1] ? parts[1].trim() : "Unknown";
+        let ic = parts[2] ? parts[2].trim() : "";
+
+        // UI Update
+        document.getElementById('status-card').className = "log-card status-success";
+        document.getElementById('status-icon').innerText = "✅";
+        document.getElementById('status-title').innerText = "SUCCESS";
+        document.getElementById('status-desc').innerText = name + "\n" + ic;
+
+        new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg').play();
+
+        // Firebase Update
+        database.ref('heatmap_data').orderByChild('name').equalTo(name).once('value').then((snapshot) => {
+             if (snapshot.exists()) {
+                 snapshot.forEach((child) => { child.ref.update({ status: "Arrived" }); });
+             }
+             // Resume after 3s
+             setTimeout(() => { 
+                 isScanning = true; 
+                 document.getElementById('status-card').className = "log-card";
+                 document.getElementById('status-icon').innerText = "📷";
+                 document.getElementById('status-title').innerText = "Ready";
+                 document.getElementById('status-desc').innerText = "Scanning...";
+             }, 3000);
+        });
+    }
+  }
+</script>
+</body>
+</html>

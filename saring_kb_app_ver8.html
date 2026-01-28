@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Saring KB: Smart Edition</title>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+<style>
+  /* MODERN UI VARIABLES */
+  :root {
+    --primary: #4F46E5; /* Indigo */
+    --bg-grad: linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%);
+  }
+
+  body { 
+    font-family: 'Segoe UI', system-ui, sans-serif; 
+    background: var(--bg-grad); 
+    margin: 0; 
+    display: flex; 
+    justify-content: center; 
+    height: 100vh; 
+    color: #333;
+  }
+
+  .app-container { 
+    width: 100%; 
+    max-width: 420px; 
+    background: rgba(255, 255, 255, 0.95); 
+    height: 100%; 
+    display: flex; 
+    flex-direction: column; 
+    position: relative; 
+    box-shadow: 0 0 40px rgba(0,0,0,0.1);
+  }
+
+  /* HERO HEADER */
+  .hero-header {
+    background: linear-gradient(135deg, #4F46E5, #8B5CF6);
+    padding: 30px 20px 40px;
+    border-bottom-left-radius: 30px;
+    border-bottom-right-radius: 30px;
+    color: white;
+    text-align: center;
+    box-shadow: 0 4px 15px rgba(79, 70, 229, 0.3);
+    margin-bottom: -20px;
+    z-index: 10;
+  }
+  .hero-header h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
+  .hero-header p { margin: 5px 0 0; opacity: 0.9; font-size: 13px; }
+
+  .screen { 
+    padding: 20px; 
+    padding-top: 30px; 
+    display: flex; 
+    flex-direction: column; 
+    height: 100%; 
+    overflow-y: auto; 
+  }
+  
+  .hidden { display: none !important; }
+
+  /* INPUTS */
+  label { margin-top: 15px; font-weight: 600; display: block; font-size: 13px; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px; }
+  
+  input, select { 
+    width: 100%; 
+    padding: 14px; 
+    margin-top: 8px; 
+    border: 2px solid #E2E8F0; 
+    border-radius: 12px; 
+    font-size: 16px; 
+    background: white; 
+    box-sizing: border-box; 
+    transition: all 0.3s ease;
+  }
+  input:focus, select:focus { border-color: #4F46E5; outline: none; }
+
+  /* CHECKBOXES */
+  .checkbox-group { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  .checkbox-item { 
+    display: flex; align-items: center; 
+    background: white; 
+    padding: 12px; 
+    border-radius: 12px; 
+    border: 1px solid #E2E8F0; 
+    cursor: pointer;
+  }
+  .checkbox-item input { margin: 0 15px 0 5px; width: 20px; height: 20px; accent-color: #4F46E5; }
+
+  /* BUTTON */
+  .btn { 
+    background: linear-gradient(135deg, #4F46E5, #6366F1); 
+    color: white; border: none; padding: 18px; 
+    border-radius: 16px; font-size: 16px; font-weight: 700; 
+    width: 100%; margin-top: 30px; cursor: pointer; margin-bottom: 20px;
+    box-shadow: 0 10px 20px -5px rgba(79, 70, 229, 0.4);
+    transition: transform 0.2s;
+  }
+  .btn:active { transform: scale(0.95); }
+
+  /* RESULT CARDS */
+  .result-card { 
+    padding: 30px; border-radius: 25px; text-align: center; 
+    margin-top: 10px; color: white; 
+    background: linear-gradient(135deg, #10B981, #34D399); 
+    box-shadow: 0 15px 30px -5px rgba(16, 185, 129, 0.4);
+    animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+  
+  /* HIGH RISK */
+  .high-risk { 
+    background: linear-gradient(135deg, #EF4444, #F87171); 
+    box-shadow: 0 15px 30px -5px rgba(239, 68, 68, 0.4);
+    animation: pulse 2s infinite; 
+  }
+  
+  /* MED RISK */
+  .med-risk { 
+    background: linear-gradient(135deg, #F59E0B, #FBBF24); 
+    box-shadow: 0 15px 30px -5px rgba(245, 158, 11, 0.4);
+  }
+
+  /* QR Area */
+  .qr-container { 
+    display: flex; flex-direction: column; align-items: center; justify-content: center; 
+    margin-top: 20px; padding: 20px; background: white; 
+    border-radius: 20px; 
+    box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+    animation: slideUp 0.6s ease-out;
+  }
+  
+  /* Animations */
+  @keyframes popIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.02); } 100% { transform: scale(1); } }
+
+  /* Spinner */
+  .spinner-overlay { position: absolute; top:0; left:0; width:100%; height:100%; background:rgba(255,255,255,0.9); z-index:99; display:flex; flex-direction:column; align-items:center; justify-content:center; backdrop-filter: blur(5px); }
+  .spinner { width:50px; height:50px; border:5px solid #E2E8F0; border-top:5px solid #4F46E5; border-radius:50%; animation:spin 1s linear infinite; }
+  @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+  .emoji-icon { margin-right: 8px; font-style: normal; }
+</style>
+</head>
+<body>
+
+<div class="app-container">
+  
+  <div class="hero-header">
+    <h1>🛡️ SARING+ KB</h1>
+    <p>Komuniti Sihat, Kota Belud Sejahtera</p>
+  </div>
+
+  <div id="screen-input" class="screen">
+    
+    <label><span class="emoji-icon">👤</span>Nama Penuh</label>
+    <input type="text" id="fullname" placeholder="Masukkan nama anda...">
+
+    <label><span class="emoji-icon">🆔</span>No. Kad Pengenalan</label>
+    <input type="text" id="ic" placeholder="Contoh: 850101-12-XXXX">
+
+    <label><span class="emoji-icon">📱</span>No. Telefon</label>
+    <input type="tel" id="phone" placeholder="Contoh: 019-1234567">
+
+    <div style="display:flex; gap:15px;">
+        <div style="width:40%"><label>🎂 Umur</label><input type="number" id="age" placeholder="45"></div>
+        <div style="width:30%"><label>⚖️ Berat</label><input type="number" id="weight" placeholder="kg"></div>
+        <div style="width:30%"><label>📏 Tinggi</label><input type="number" id="height" placeholder="cm"></div>
+    </div>
+
+    <label><span class="emoji-icon">🏡</span>Kampung / Alamat</label>
+    <select id="kampung">
+        <option value="">-- Pilih Kampung --</option>
+        <option value="Kampung Abai">Kampung Abai</option>
+        <option value="Kampung Ambong">Kampung Ambong</option>
+        <option value="Kampung Bangkahak">Kampung Bangkahak</option>
+        <option value="Kampung Baru Shantung">Kampung Baru Shantung</option>
+        <option value="Kampung Baru Sikuati">Kampung Baru Sikuati</option>
+        <option value="Kampung Bayayat">Kampung Bayayat</option>
+        <option value="Kampung Bobot">Kampung Bobot</option>
+        <option value="Kampung Bongol">Kampung Bongol</option>
+        <option value="Kampung Bubung">Kampung Bubung</option>
+        <option value="Kampung Bundu Danum">Kampung Bundu Danum</option>
+        <option value="Kampung Dudar">Kampung Dudar</option>
+        <option value="Kampung Dundau">Kampung Dundau</option>
+        <option value="Kampung Gaur">Kampung Gaur</option>
+        <option value="Kampung Ginassau">Kampung Ginassau</option>
+        <option value="Kampung Gana Jati">Kampung Gana Jati</option>
+        <option value="Kampung Jawi-Jawi">Kampung Jawi-Jawi</option>
+        <option value="Kampung Kagayan">Kampung Kagayan</option>
+        <option value="Kampung Kaguraan">Kampung Kaguraan</option>
+        <option value="Kampung Kalangaan">Kampung Kalangaan</option>
+        <option value="Kampung Kanibongan">Kampung Kanibongan</option>
+        <option value="Kampung Kastam">Kampung Kastam</option>
+        <option value="Kampung Kawang-Kawang">Kampung Kawang-Kawang</option>
+        <option value="Kampung Kayangat">Kampung Kayangat</option>
+        <option value="Kampung Kelawat">Kampung Kelawat</option>
+        <option value="Kampung Kesapang">Kampung Kesapang</option>
+        <option value="Kampung Kiau Bersatu">Kampung Kiau Bersatu</option>
+        <option value="Kampung Kiau Nulu">Kampung Kiau Nulu</option>
+        <option value="Kampung Kiau Taburi">Kampung Kiau Taburi</option>
+        <option value="Kampung Kinasaraban">Kampung Kinasaraban</option>
+        <option value="Kampung Kota Peladok">Kampung Kota Peladok</option>
+        <option value="Kampung Koung Malaan">Kampung Koung Malaan</option>
+        <option value="Kampung Kuala Abai">Kampung Kuala Abai</option>
+        <option value="Kampung Kuala Pintasan">Kampung Kuala Pintasan</option>
+        <option value="Kampung Kulambai">Kampung Kulambai</option>
+        <option value="Kampung Labuan">Kampung Labuan</option>
+        <option value="Kampung Labuan Senang">Kampung Labuan Senang</option>
+        <option value="Kampung Lasau Podoi">Kampung Lasau Podoi</option>
+        <option value="Kampung Lasau Tintapon">Kampung Lasau Tintapon</option>
+        <option value="Kampung Lebak Engad">Kampung Lebak Engad</option>
+        <option value="Kampung Lebak Moyoh">Kampung Lebak Moyoh</option>
+        <option value="Kampung Lingkodon">Kampung Lingkodon</option>
+        <option value="Kampung Mandap">Kampung Mandap</option>
+        <option value="Kampung Mantanani">Kampung Mantanani</option>
+        <option value="Kampung Melangkap Baru">Kampung Melangkap Baru</option>
+        <option value="Kampung Melangkap Kapa">Kampung Melangkap Kapa</option>
+        <option value="Kampung Melangkap Tiong">Kampung Melangkap Tiong</option>
+        <option value="Kampung Melangkap Tomis">Kampung Melangkap Tomis</option>
+        <option value="Kampung Merabau">Kampung Merabau</option>
+        <option value="Kampung Metonod">Kampung Metonod</option>
+        <option value="Kampung Nahaba">Kampung Nahaba</option>
+        <option value="Kampung Narinang">Kampung Narinang</option>
+        <option value="Kampung Padas">Kampung Padas</option>
+        <option value="Kampung Pandasan">Kampung Pandasan</option>
+        <option value="Kampung Payas-Payas">Kampung Payas-Payas</option>
+        <option value="Kampung Peladok">Kampung Peladok</option>
+        <option value="Kampung Piasau">Kampung Piasau</option>
+        <option value="Kampung Pintasan">Kampung Pintasan</option>
+        <option value="Kampung Pirasan">Kampung Pirasan</option>
+        <option value="Kampung Pituru">Kampung Pituru</option>
+        <option value="Kampung Podos">Kampung Podos</option>
+        <option value="Kampung Pungit">Kampung Pungit</option>
+        <option value="Kampung Rampayan Laut">Kampung Rampayan Laut</option>
+        <option value="Kampung Rampayan Ulu">Kampung Rampayan Ulu</option>
+        <option value="Kampung Rangalau">Kampung Rangalau</option>
+        <option value="Kampung Rosok">Kampung Rosok</option>
+        <option value="Kampung Rumantai">Kampung Rumantai</option>
+        <option value="Kampung Sambilingan">Kampung Sambilingan</option>
+        <option value="Kampung Sangkir">Kampung Sangkir</option>
+        <option value="Kampung Sayap">Kampung Sayap</option>
+        <option value="Kampung Sembirai">Kampung Sembirai</option>
+        <option value="Kampung Song-Song">Kampung Song-Song</option>
+        <option value="Kampung Suang Punggor">Kampung Suang Punggor</option>
+        <option value="Kampung Taginambur">Kampung Taginambur</option>
+        <option value="Kampung Tamalang">Kampung Tamalang</option>
+        <option value="Kampung Tambatuon">Kampung Tambatuon</option>
+        <option value="Kampung Tambulaung">Kampung Tambulaung</option>
+        <option value="Kampung Tambulion">Kampung Tambulion</option>
+        <option value="Kampung Tanah Merah">Kampung Tanah Merah</option>
+        <option value="Kampung Taun Gusi">Kampung Taun Gusi</option>
+        <option value="Kampung Tegudon">Kampung Tegudon</option>
+        <option value="Kampung Teluk Ambong">Kampung Teluk Ambong</option>
+        <option value="Kampung Tempasuk 1">Kampung Tempasuk 1</option>
+        <option value="Kampung Tempasuk 2">Kampung Tempasuk 2</option>
+        <option value="Kampung Tengkurus">Kampung Tengkurus</option>
+        <option value="Kampung Terintidon">Kampung Terintidon</option>
+        <option value="Kampung Timbang Dayang">Kampung Timbang Dayang</option>
+        <option value="Kampung Toburon">Kampung Toburon</option>
+        <option value="Kampung Tombol">Kampung Tombol</option>
+        <option value="Kampung Tuguson">Kampung Tuguson</option>
+        <option value="Kampung Usukan">Kampung Usukan</option>
+    </select>
+    
+    <label><span class="emoji-icon">🏥</span>Pilih Fasiliti</label>
+    <select id="facility">
+        <option value="" disabled selected>-- Pilih Klinik --</option>
+        <option value="Hospital Kota Belud">Hospital Kota Belud</option>
+        <option value="Klinik Kesihatan Taginambur">Klinik Kesihatan Taginambur</option>
+        <option value="Klinik Kesihatan Jawi-jawi">Klinik Kesihatan Jawi-jawi</option>
+        <option value="Klinik Kesihatan Rosok">Klinik Kesihatan Rosok</option>
+        <option value="Klinik Kesihatan Komuniti Kota Belud">Klinik Kesihatan Komuniti Kota Belud</option>
+    </select>
+
+    <label><span class="emoji-icon">🧬</span>Sejarah Keluarga</label>
+    <select id="family-history">
+        <option value="" disabled selected>-- Sila Pilih --</option>
+        <option value="0">Tiada Sejarah Penyakit</option>
+        <option value="2">Ada (Darah Tinggi / Diabetes)</option>
+    </select>
+
+    <label><span class="emoji-icon">🩺</span>Gejala Semasa (Tanda Semua)</label>
+    <div class="checkbox-group">
+        <label class="checkbox-item" style="border-left: 5px solid #10B981;">
+            <input type="checkbox" id="sym-none" onclick="toggleNone(true)"> 
+            <span>😊 Sihat / Asymptomatic</span>
+        </label>
+
+        <label class="checkbox-item">
+            <input type="checkbox" class="sym" value="2" onclick="toggleNone(false)"> 
+            <span>🤕 Sakit Kepala Teruk</span>
+        </label>
+        <label class="checkbox-item">
+            <input type="checkbox" class="sym" value="2" onclick="toggleNone(false)"> 
+            <span>💫 Pening / Pitam (Dizziness)</span>
+        </label>
+        <label class="checkbox-item">
+            <input type="checkbox" class="sym" value="1" onclick="toggleNone(false)"> 
+            <span>😮‍💨 Cepat Penat (Fatigue)</span>
+        </label>
+
+        <label class="checkbox-item">
+            <input type="checkbox" class="sym" value="3" onclick="toggleNone(false)"> 
+            <span>👁️ Kabur Penglihatan</span>
+        </label>
+        <label class="checkbox-item">
+            <input type="checkbox" class="sym" value="3" onclick="toggleNone(false)"> 
+            <span>🥤 Kerap Dahaga</span>
+        </label>
+        <label class="checkbox-item">
+            <input type="checkbox" class="sym" value="3" onclick="toggleNone(false)"> 
+            <span>🚽 Kerap Kencing (Malam)</span>
+        </label>
+        <label class="checkbox-item">
+            <input type="checkbox" class="sym" value="3" onclick="toggleNone(false)"> 
+            <span>📉 Berat Turun Mendadak</span>
+        </label>
+
+        <label class="checkbox-item" style="background:#FFF5F5; border-color:#FECACA;">
+            <input type="checkbox" class="sym" value="5" onclick="toggleNone(false)"> 
+            <span style="color:#EF4444; font-weight:700;">💔 Sakit Dada (Kecemasan)</span>
+        </label>
+    </div>
+
+    <button class="btn" onclick="processData()">🚀 Analisa Risiko Sekarang</button>
+  </div>
+
+  <div id="loading" class="spinner-overlay hidden">
+    <div class="spinner"></div>
+    <p style="margin-top:20px; font-weight:600; color:#4F46E5;">Sedang Menganalisa...</p>
+  </div>
+
+  <div id="screen-result" class="screen hidden" style="text-align:center;">
+    
+    <div id="card" class="result-card">
+        <div style="font-size:40px; margin-bottom:10px;" id="risk-emoji">⚠️</div>
+        <h2 id="risk-title" style="margin:0; font-size:24px;">Risk Level</h2>
+        <div id="bmi-display" style="margin-top:5px; font-weight:600; opacity:0.9; font-size:14px;"></div>
+    </div>
+    
+    <div style="margin-top:25px;">
+        <p style="color:#64748B; font-size:12px; font-weight:700; letter-spacing:1px; text-transform:uppercase;">Langkah Seterusnya</p>
+        
+        <div id="referral-box" style="padding:15px; border-radius:15px; font-weight:bold; line-height:1.5; font-size:15px; box-shadow:0 4px 10px rgba(0,0,0,0.05);"></div>
+        
+        <div id="qr-area" class="qr-container hidden">
+            <div id="qrcode"></div>
+            <p style="font-size:14px; color:#333; margin-top:15px; font-weight:bold;">📲 Imbas di Kaunter</p>
+        </div>
+
+        <button id="gps-btn" onclick="openMap()" class="btn" style="background: white; color: #4F46E5; border: 2px solid #4F46E5; margin-top:15px;">
+           📍 Buka GPS (Google Maps)
+        </button>
+    </div>
+    
+    <p onclick="location.reload()" style="color:#94A3B8; margin-top:20px; font-size:14px; cursor:pointer;">🔄 Mula Semula</p>
+  </div>
+</div>
+
+<script>
+  // FIREBASE CONFIG
+  const firebaseConfig = {
+    apiKey: "AIzaSyDHcm9aXpvG7MfT3ZxIvjv7OvS2YzJS2Q0",
+    authDomain: "projek-saring.firebaseapp.com",
+    databaseURL: "https://projek-saring-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "projek-saring",
+    storageBucket: "projek-saring.firebasestorage.app",
+    messagingSenderId: "103693415352",
+    appId: "1:103693415352:web:ea6a756f9e10668bb3154d",
+    measurementId: "G-566BNHEZNR"
+  };
+
+  if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+  const database = firebase.database();
+  let selectedFacility = "";
+
+  function toggleNone(isNone) {
+    if (isNone) document.querySelectorAll('.sym').forEach(el => el.checked = false);
+    else document.getElementById('sym-none').checked = false;
+  }
+
+  function openMap() {
+      if(selectedFacility) window.open("https://www.google.com/maps/search/Klinik+Kesihatan+Cheras8" + selectedFacility.replace(/ /g, "+"), '_blank');
+  }
+
+  function processData() {
+    let name = document.getElementById('fullname').value;
+    let ic = document.getElementById('ic').value;
+    let phone = document.getElementById('phone').value;
+    
+    // VALIDATION: Empty Fields
+    let ageStr = document.getElementById('age').value;
+    let weightStr = document.getElementById('weight').value;
+    let heightStr = document.getElementById('height').value;
+    let kampung = document.getElementById('kampung').value;
+    let facility = document.getElementById('facility').value;
+    let familyHist = document.getElementById('family-history').value;
+
+    if(!name || !ic || !phone || !ageStr || !weightStr || !heightStr || !kampung || !facility || !familyHist) { 
+        alert("⚠️ Sila isi SEMUA ruang maklumat sebelum meneruskan!"); 
+        return; 
+    }
+
+    // VALIDATION: IC (Exactly 12 Digits)
+    let icClean = ic.replace(/[^0-9]/g, '');
+    if(icClean.length !== 12) {
+        alert("⚠️ Ralat: No. Kad Pengenalan mesti mengandungi 12 digit.");
+        return;
+    }
+
+    // VALIDATION: Phone (At least 10 Digits)
+    let phoneClean = phone.replace(/[^0-9]/g, '');
+    if(phoneClean.length < 10) {
+        alert("⚠️ Ralat: No. Telefon tidak sah (kurang 10 digit).");
+        return;
+    }
+
+    let score = 0;
+    let age = parseInt(ageStr) || 0;
+    if (age > 40) score += 1;
+    let weight = parseFloat(weightStr) || 0;
+    let height = parseFloat(heightStr) || 0;
+    let bmi = 0;
+    if(weight > 0 && height > 0) {
+        bmi = weight / ((height/100)*(height/100));
+        if(bmi > 25) score += 1;
+    }
+
+    score += parseInt(familyHist);
+    
+    // Check for Emergency Symptom (Value 5)
+    let isEmergency = false;
+    document.querySelectorAll('.sym:checked').forEach(el => { 
+        let val = parseInt(el.value);
+        score += val; 
+        if(val === 5) isEmergency = true;
+    });
+
+    // Determine Risk Level
+    let riskLevel = (score >= 5) ? "High" : (score >= 2) ? "Medium" : "Low";
+    selectedFacility = facility;
+
+    // WEEKEND LOGIC (Smart Scheduling)
+    let today = new Date();
+    let day = today.getDay(); // 0 = Sunday, 6 = Saturday
+    let isWeekend = (day === 0 || day === 6);
+
+    document.getElementById('loading').classList.remove('hidden');
+
+    database.ref('heatmap_data').push({
+      district: "Kota Belud",
+      name: name,
+      ic: ic,
+      phone: phone,
+      kampung: kampung,
+      facility: facility,
+      risk: riskLevel,
+      score: score,
+      status: "Pending",
+      timestamp: Date.now()
+    }).then(() => {
+      document.getElementById('loading').classList.add('hidden');
+      document.getElementById('screen-input').classList.add('hidden');
+      document.getElementById('screen-result').classList.remove('hidden');
+
+      let card = document.getElementById('card');
+      let title = document.getElementById('risk-title');
+      let ref = document.getElementById('referral-box');
+      let gpsBtn = document.getElementById('gps-btn');
+      let qrArea = document.getElementById('qr-area');
+      let emoji = document.getElementById('risk-emoji');
+
+      card.className = 'result-card';
+      document.getElementById('bmi-display').innerText = "BMI: " + bmi.toFixed(1);
+
+      if (riskLevel === "High") {
+        
+        card.classList.add('high-risk');
+        title.innerText = "RISIKO TINGGI";
+        emoji.innerText = "🚨";
+        
+        // LOGIC: If Chest Pain (Emergency), go NOW regardless of day.
+        // If Weekend AND Not Emergency, tell them to come Monday.
+        if (isEmergency) {
+            ref.innerHTML = "⚠️ KECEMASAN! PERGI HOSPITAL SEGERA:<br><span style='font-size:18px; color:#EF4444'>Hospital Kota Belud (ETD)</span>";
+        } else if (isWeekend) {
+            ref.innerHTML = "⚠️ KLINIK TUTUP HARI INI.<br>Sila hadir pada hari <b>ISNIN</b> ke:<br><span style='font-size:18px; color:#EF4444'>" + facility + "</span>";
+        } else {
+            ref.innerHTML = "⚠️ RUJUKAN SEGERA KE:<br><span style='font-size:18px; color:#EF4444'>" + facility + "</span>";
+        }
+        
+        ref.style.background = "#fff"; 
+        ref.style.color = "#333"; 
+        gpsBtn.classList.remove('hidden');
+        qrArea.classList.remove('hidden');
+        
+        document.getElementById("qrcode").innerHTML = "";
+        let qrData = `KB-SARING | ${name} | ${ic} | ${riskLevel} | ${facility}`;
+        new QRCode(document.getElementById("qrcode"), { text: qrData, width: 128, height: 128 });
+
+      } else if (riskLevel === "Medium") {
+        
+        card.classList.add('med-risk');
+        title.innerText = "RISIKO SEDERHANA";
+        emoji.innerText = "⚠️";
+        
+        if (isWeekend) {
+             ref.innerHTML = "⚠️ KLINIK TUTUP.<br>Sila hadir temujanji pada hari <b>ISNIN</b> di:<br><span style='font-size:18px; color:#F59E0B'>" + facility + "</span>";
+        } else {
+             ref.innerHTML = "Sila buat temujanji saringan di:<br><span style='font-size:18px; color:#F59E0B'>" + facility + "</span>";
+        }
+
+        ref.style.background = "#fff"; 
+        ref.style.color = "#333"; 
+        gpsBtn.classList.remove('hidden');
+        qrArea.classList.remove('hidden');
+        
+        document.getElementById("qrcode").innerHTML = "";
+        let qrData = `KB-SARING | ${name} | ${ic} | ${riskLevel} | ${facility}`;
+        new QRCode(document.getElementById("qrcode"), { text: qrData, width: 128, height: 128 });
+
+      } else {
+        
+        // LOW RISK
+        title.innerText = "RISIKO RENDAH";
+        emoji.innerText = "🎉";
+        ref.innerHTML = "Tahniah! Anda sihat.<br>Teruskan gaya hidup aktif.";
+        ref.style.background = "#fff"; 
+        ref.style.color = "#10B981";
+
+        gpsBtn.classList.add('hidden');
+        qrArea.classList.add('hidden');
+        
+        confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+      }
+    });
+  }
+</script>
+</body>
+</html>
